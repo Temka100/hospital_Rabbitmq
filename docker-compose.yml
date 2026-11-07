@@ -1,0 +1,116 @@
+name: hospital
+
+x-service-env: &service-env
+  AMQP_URL: amqp://guest:guest@rabbitmq:5672/
+  VERIFICATION_URL: http://verification-service:80
+  DOCTOR_URL: http://doctor-service:80
+  BOOKING_URL: http://booking-service:80
+  CONSULTATION_URL: http://consultation-service:80
+  DIAGNOSTICS_URL: http://diagnostics-service:80
+  TREATMENT_URL: http://treatment-service:80
+  HOSPITALIZATION_URL: http://hospitalization-service:80
+  PAYMENT_URL: http://payment-service:80
+
+x-depends: &depends
+  postgres:
+    condition: service_healthy
+  rabbitmq:
+    condition: service_healthy
+
+services:
+  # ---------------- инфраструктура ----------------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db-init:/docker-entrypoint-initdb.d   # создаёт 8 баз – по одной на сервис
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # веб-интерфейс
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+
+  # ---------------- микросервисы ----------------
+  verification-service:          # Смирнов А.Ю.
+    build: ./services/verification-service
+    ports: ["8001:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/verification_db
+    depends_on: *depends
+
+  doctor-service:                # Смирнов А.Ю.
+    build: ./services/doctor-service
+    ports: ["8002:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/doctor_db
+    depends_on: *depends
+
+  booking-service:               # Панин А.Р.
+    build: ./services/booking-service
+    ports: ["8003:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/booking_db
+    depends_on: *depends
+
+  consultation-service:          # Панин А.Р.
+    build: ./services/consultation-service
+    ports: ["8004:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/consultation_db
+    depends_on: *depends
+
+  diagnostics-service:           # Силютин Н.С.
+    build: ./services/diagnostics-service
+    ports: ["8005:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/diagnostics_db
+    depends_on: *depends
+
+  treatment-service:             # Силютин Н.С.
+    build: ./services/treatment-service
+    ports: ["8006:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/treatment_db
+    depends_on: *depends
+
+  hospitalization-service:       # Лобачев Е.К.
+    build: ./services/hospitalization-service
+    ports: ["8007:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/hospitalization_db
+    depends_on: *depends
+
+  payment-service:               # Лобачев Е.К.
+    build: ./services/payment-service
+    ports: ["8008:80"]
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/payment_db
+    depends_on: *depends
+
+volumes:
+  pgdata:
