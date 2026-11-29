@@ -7,13 +7,17 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 concurrency:
   group: cd-${{ github.ref }}
   cancel-in-progress: false
-
+  
 jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
   dockerhub:
+    needs: tests
     name: DockerHub / verification-service
     runs-on: ubuntu-latest
     env:
@@ -50,6 +54,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=verification-service
 
   serverless:
+    needs: tests
     name: Yandex Cloud / payment-service
     runs-on: ubuntu-latest
     env:
