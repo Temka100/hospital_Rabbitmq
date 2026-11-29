@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: tests / ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - verification-service
+          - doctor-service
+          - booking-service
+          - consultation-service
+          - diagnostics-service
+          - treatment-service
+          - hospitalization-service
+          - payment-service
+    env:
+      REQ_FILE: services/${{ matrix.service }}/requirements.txt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Кэш слоёв сборки
+        uses: actions/cache@v4
+        with:
+          path: /tmp/buildx-cache
+          key: buildx-${{ matrix.service }}-${{ hashFiles(env.REQ_FILE) }}
+          restore-keys: buildx-${{ matrix.service }}-
+
+      - name: Сборка образа сервиса
+        uses: docker/build-push-action@v6
+        with:
+          context: ./services/${{ matrix.service }}
+          load: true
+          tags: hospital/${{ matrix.service }}:ci
+          cache-from: type=local,src=/tmp/buildx-cache
+          cache-to: type=local,dest=/tmp/buildx-cache-new,mode=max
+
+      - name: Тесты
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            -v "$PWD/reports:/code/reports" \
+            hospital/${{ matrix.service }}:ci \
+            pytest --junitxml=/code/reports/junit.xml -q
+
+      - name: Ротация кэша
+        if: always()
+        run: |
+          rm -rf /tmp/buildx-cache
+          mv /tmp/buildx-cache-new /tmp/buildx-cache
+
+      - name: Отчёт о тестах
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ matrix.service }}
+          path: reports/junit.xml
+
+      - name: Сводка в интерфейсе GitHub
+        if: always()
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: reports/junit.xml
+          check_name: Тесты ${{ matrix.service }}
