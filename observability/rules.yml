@@ -1,0 +1,32 @@
+groups:
+  - name: hospital-slo
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job="hospital-services"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сервис {{ $labels.service }} недоступен"
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[2m]))
+            / clamp_min(sum by (service)
+              (rate(http_requests_total[2m])), 1e-9) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Доля ошибок {{ $labels.service }} выше 5 %"
+
+      - alert: SlowResponses
+        expr: |
+          histogram_quantile(0.95, sum by (le, service)
+            (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 времени ответа {{ $labels.service }} выше 1 с"

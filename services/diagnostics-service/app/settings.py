@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     amqp_url: str = "amqp://guest:guest@localhost:5672/"
     exchange_name: str = "hospital.events"
     enable_consumer: bool = True
+    service_name: str = "unknown"  # имя сервиса для метрик и логов (SERVICE_NAME)
 
     # Адреса других микросервисов (для синхронных REST-вызовов)
     verification_url: str = "http://localhost:8001"

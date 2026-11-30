@@ -1,13 +1,15 @@
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.database import init_db
 from app.errors import register_error_handlers
+from app.logging_config import RequestIdMiddleware, setup_logging
+from app.metrics import instrument
 from app.router import router
+from app.settings import settings
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+setup_logging(settings.service_name)
 
 
 @asynccontextmanager
@@ -17,5 +19,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Booking Service – «Запись на приём»", lifespan=lifespan)
+app.add_middleware(RequestIdMiddleware)
+instrument(app, settings.service_name)
 register_error_handlers(app)
 app.include_router(router, prefix="/api")

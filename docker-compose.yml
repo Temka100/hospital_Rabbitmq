@@ -53,6 +53,7 @@ services:
     ports: ["8001:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: verification-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/verification_db
     depends_on: *depends
 
@@ -61,6 +62,7 @@ services:
     ports: ["8002:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: doctor-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/doctor_db
     depends_on: *depends
 
@@ -69,6 +71,7 @@ services:
     ports: ["8003:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: booking-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/booking_db
     depends_on: *depends
 
@@ -77,6 +80,7 @@ services:
     ports: ["8004:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: consultation-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/consultation_db
     depends_on: *depends
 
@@ -85,6 +89,7 @@ services:
     ports: ["8005:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: diagnostics-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/diagnostics_db
     depends_on: *depends
 
@@ -93,6 +98,7 @@ services:
     ports: ["8006:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: treatment-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/treatment_db
     depends_on: *depends
 
@@ -101,6 +107,7 @@ services:
     ports: ["8007:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: hospitalization-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/hospitalization_db
     depends_on: *depends
 
@@ -109,8 +116,46 @@ services:
     ports: ["8008:80"]
     environment:
       <<: *service-env
+      SERVICE_NAME: payment-service
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/payment_db
     depends_on: *depends
 
+  # ---------------- наблюдаемость (ПР 10) ----------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: grafana-lokiexplore-app   # Logs Drilldown
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3000:3000"]
+    depends_on: [prometheus, loki]
+
+  loki:
+    image: grafana/loki:3.2.1
+    command: -config.file=/etc/loki/local-config.yaml
+    ports: ["3100:3100"]
+
+  promtail:
+    image: grafana/promtail:3.2.1
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - ./observability/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+
 volumes:
   pgdata:
+  prometheus-data:
+  grafana-data:

@@ -6,6 +6,7 @@ from typing import Callable
 import pika
 from aio_pika import ExchangeType, IncomingMessage, connect_robust
 
+from app.metrics import EVENTS_CONSUMED, EVENTS_PUBLISHED
 from app.settings import settings
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ class EventPublisher:
             )
             connection.close()
             log.info("Опубликовано событие %s: %s", routing_key, payload)
+            EVENTS_PUBLISHED.labels(settings.service_name, routing_key).inc()
         except Exception as exc:
             log.error("Не удалось опубликовать %s: %s", routing_key, exc)
 
@@ -65,6 +67,7 @@ async def start_consumer(queue_name: str, handlers: dict[str, Callable[[dict], N
             data = json.loads(msg.body.decode())
             log.info("Получено событие %s: %s", msg.routing_key, data)
             await asyncio.to_thread(handlers[msg.routing_key], data)
+            EVENTS_CONSUMED.labels(settings.service_name, msg.routing_key).inc()
             await msg.ack()
         except Exception:
             log.exception("Ошибка обработки сообщения %s", msg.routing_key)
